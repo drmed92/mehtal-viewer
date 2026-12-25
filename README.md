@@ -68,3 +68,5 @@ With Python 3.9 or later:
 
 `samples/make_samples.py` writes the sample files. Every merge into `main` builds both programs on Windows, tries them
 there, and puts them on the Releases page.
+
+-Ahmed I.
