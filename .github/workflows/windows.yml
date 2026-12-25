@@ -1,0 +1,54 @@
+name: Windows build
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash                 # stops at the first command that fails, unlike PowerShell
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: pip install numpy pillow pyinstaller
+      - name: Test and build the Python viewer
+        run: |
+          python python/test_viewer.py
+          pyinstaller --onefile --windowed --name MehtalViewer-Python --distpath dist python/mehtal_viewer.pyw
+      - name: Test and build the C# viewer
+        run: |
+          dotnet build csharp/tests -c Release
+          csharp/tests/bin/Release/net472/Tests.exe samples
+          dotnet build csharp -c Release -o dist
+      - name: Try both programs
+        run: |
+          powershell Set-DisplayResolution -Width 1280 -Height 1024 -Force
+          python .github/try_programs.py dist/MehtalViewer.exe dist/MehtalViewer-Python.exe
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: MehtalViewer
+          path: |
+            dist/*.exe
+            screenshots/*.png
+  release:                              # every merge into main publishes the programs
+    if: github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          name: MehtalViewer
+      - run: >
+          gh release create "v1.0.$GITHUB_RUN_NUMBER" dist/*.exe --target "$GITHUB_SHA"
+          --title "Mehtal Viewer 1.0.$GITHUB_RUN_NUMBER"
+          --notes "MehtalViewer.exe is the C# version, the faster one. MehtalViewer-Python.exe is the Python one. Neither needs anything else installed on Windows 10."
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
